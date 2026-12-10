@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="so">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NUUR — Maamulka Ganacsiga</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #f3f6fb; --card: #ffffff; --text: #0f172a; --muted: #64748b;
+      --primary: #1d4ed8; --green: #059669; --red: #dc2626; --amber: #d97706;
+      --border: #e2e8f0; --radius: 14px;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 84px; }
+    .hidden { display: none !important; }
+    .container { max-width: 1100px; margin: 0 auto; padding: 14px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(15,23,42,.05); }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .between { justify-content: space-between; }
+    .grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+    .kpi { background: #f8fafc; border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .kpi .lbl { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .kpi .val { font-size: 20px; font-weight: 800; margin-top: 4px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin: 8px 0 4px; color: #334155; }
+    input, select { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 16px; background: #fff; }
+    button { border: 0; border-radius: 10px; padding: 11px 15px; font-size: 14px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-amber { background: var(--amber); color: #fff; }
+    .btn-light { background: #e2e8f0; color: var(--text); }
+    .btn-sm { padding: 7px 10px; font-size: 12px; border-radius: 8px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .b-blue { background: #dbeafe; color: #1e40af; }
+    .b-green { background: #d1fae5; color: #065f46; }
+    .b-red { background: #fee2e2; color: #991b1b; }
+    .b-amber { background: #fef3c7; color: #92400e; }
+    header { background: #0f172a; color: #fff; padding: 12px 14px; position: sticky; top: 0; z-index: 30; }
+    .nav-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 6px 4px; z-index: 40; }
+    .nav-btn { background: transparent; color: var(--muted); flex-direction: column; font-size: 11px; padding: 6px 8px; gap: 2px; border-radius: 8px; }
+    .nav-btn.active { color: var(--primary); background: #eff6ff; }
+    .thumb { width: 58px; height: 58px; border-radius: 10px; object-fit: cover; background: #e2e8f0; flex-shrink: 0; border: 1px solid var(--border); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); }
+    th { background: #f8fafc; color: #475569; font-weight: 700; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 60; }
+    .modal { background: #fff; width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto; border-radius: 16px; padding: 16px; }
+    .alert { padding: 10px 12px; border-radius: 10px; font-size: 13px; margin-bottom: 10px; font-weight: 600; }
+    .a-err { background: #fee2e2; color: #991b1b; }
+    .a-ok { background: #d1fae5; color: #065f46; }
+    .a-warn { background: #fef3c7; color: #92400e; }
+    @media print {
+      header, .nav-bar, .no-print, button { display: none !important; }
+      body { background: #fff; padding: 0; }
+      .card { box-shadow: none; border: 1px solid #ccc; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="setup-screen" class="container hidden" style="max-width:440px; margin-top:30px;">
+  <div class="card">
+    <div style="text-align:center; margin-bottom:12px;">
+      <div style="font-size:28px; font-weight:900; color:#1d4ed8;">NUUR</div>
+      <div style="font-size:13px; color:#64748b;">Ku Xir Furahaaga Supabase (Hal mar keliya)</div>
+    </div>
+    <div id="setup-msg"></div>
+    <label>Paste ku dheh Publishable Key (sb_publishable_...)</label>
+    <input id="setup-key" type="text" placeholder="sb_publishable_..." />
+    <button class="btn-primary" style="width:100%; margin-top:12px;" onclick="saveSetupKey()">Xir & Bilow App-ka NUUR</button>
+    <p style="font-size:12px; color:#64748b; margin-top:10px; line-height:1.5;">
+      * Furaha waxaa laga helaa Supabase → Settings → API Keys → <b>Publishable key</b> (ha gelin Secret key).
+    </p>
+  </div>
+</div>
+
+<div id="auth-screen" class="container hidden" style="max-width:440px; margin-top:30px;">
+  <div class="card">
+    <div style="text-align:center; margin-bottom:14px;">
+      <div style="font-size:28px; font-weight:900; color:#1d4ed8;">NUUR</div>
+      <div style="font-size:13px; color:#64748b;">Nidaamka Maamulka Ganacsiga & Kaydka</div>
+    </div>
+    <div id="auth-msg"></div>
+    <div class="row" style="margin-bottom:10px;">
+      <button id="tab-login" class="btn-primary" style="flex:1;" onclick="setAuthMode('login')">Soo Gal</button>
+      <button id="tab-signup" class="btn-light" style="flex:1;" onclick="setAuthMode('signup')">Is-diiwaangeli</button>
+    </div>
+    <div id="signup-name-wrap" class="hidden">
+      <label>Magacaaga Buuxa</label>
+      <input id="auth-name" type="text" placeholder="Tusaale: Axmed Nuur" />
+    </div>
+    <label>Gmail-kaaga dhabta ah</label>
+    <input id="auth-email" type="email" placeholder="magac@gmail.com" />
+    <label>Password (Furaha Sirta)</label>
+    <input id="auth-pass" type="password" placeholder="Ugu yaraan 6 xaraf" />
+    <button id="auth-submit" class="btn-primary" style="width:100%; margin-top:14px;" onclick="handleAuth()">Soo Gal</button>
+    <p style="font-size:12px; color:#64748b; margin-top:12px; line-height:1.5;">
+      * Qofka ugu horreeya ee is-diiwaangeliya wuxuu noqonayaa <b>Admin (Milkiilaha)</b>.<br>
+      * Labada shaqaale waxay is-diiwaangelinayaan kadib marka Admin-ku Gmail-kooda casuumo.
+    </p>
+    <div style="text-align:center; margin-top:8px;">
+      <a href="#" onclick="resetSetupKey(); return false;" style="font-size:12px; color:#64748b;">Beddel furaha Supabase</a>
+    </div>
+  </div>
+</div>
+
+<div id="pending-screen" class="container hidden" style="max-width:460px; margin-top:40px;">
+  <div class="card" style="text-align:center;">
+    <h2>Akoonkaagu wuxuu ku jiraa sugitaan</h2>
+    <p id="pending-email" style="color:#64748b;"></p>
+    <p>Admin-ku weli ma firfircoonayn akoonkaagan. Fadlan la xiriir Milkiilaha si uu kuu siiyo rukhsadda Shaqaalaha.</p>
+    <button class="btn-light" onclick="logout()">Ka Bax</button>
+  </div>
+</div>
+
+<div id="app-shell" class="hidden">
+  <header>
+    <div class="row between" style="max-width:1100px; margin:0 auto;">
+      <div>
+        <strong style="font-size:18px;">NUUR</strong>
+        <span id="hdr-role" class="badge b-blue" style="margin-left:6px;"></span>
+        <div id="hdr-user" style="font-size:11px; color:#94a3b8;"></div>
+      </div>
+      <div class="row">
+        <span id="net-badge" class="badge b-green">Online</span>
+        <button id="sync-btn" class="btn-amber btn-sm hidden" onclick="syncOfflineQueue()">Sync (<span id="sync-cnt">0</span>)</button>
+        <select id="currency-sel" onchange="changeCurrency(this.value)" style="width:auto; padding:6px 8px; font-size:12px;">
+          <option value="$">USD ($)</option>
+          <option value="SOS ">SOS</option>
+        </select>
+        <button class="btn-red btn-sm" onclick="logout()">Ka Bax</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="global-alert"></div>
+    <section id="view-dash"></section>
+
+    <section id="view-inv" class="hidden">
+      <div class="card">
+        <div class="row between">
+          <h3 style="margin:0;">Alaabta & Kaydka (JML)</h3>
+          <button id="btn-add-batch" class="btn-primary btn-sm" onclick="openBatchModal()">+ Ku Dar Alaab</button>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <input id="inv-search" type="text" placeholder="Raadi magac ama koodh JML..." oninput="renderInventory()" style="flex:2; min-width:180px;" />
+          <select id="inv-sort" onchange="renderInventory()" style="flex:1; min-width:130px;">
+            <option value="az">Kala hormari A–Z</option>
+            <option value="low">Kaydka yar (Low)</option>
+            <option value="new">Ugu dambeeyey</option>
+          </select>
+          <select id="inv-owner-filter" class="hidden" onchange="renderInventory()" style="flex:1; min-width:130px;"></select>
+        </div>
+      </div>
+      <div id="inv-list"></div>
+    </section>
+
+    <section id="view-sales" class="hidden">
+      <div class="card" id="sale-form-card">
+        <h3 style="margin:0 0 10px;">Iib Cusub</h3>
+        <div class="row" id="sale-owner-wrap" style="margin-bottom:6px;"></div>
+        <label>Dooro Kooxda Alaabta (Magac & Qiime Iibsi)</label>
+        <select id="sale-group-sel" onchange="onSaleGroupSelect()"></select>
+        <div id="sale-group-preview" class="row" style="margin-top:8px;"></div>
+        <div class="grid" style="margin-top:6px;">
+          <div><label>Tirada (Qty)</label><input id="sale-qty" type="number" min="1" value="1" oninput="calcSalePreview()" /></div>
+          <div><label>Qiimaha Xabbada</label><input id="sale-price" type="number" step="0.01" oninput="calcSalePreview()" /></div>
+          <div><label>Lacagta la bixiyey</label><input id="sale-paid" type="number" step="0.01" /></div>
+        </div>
+        <div id="sale-calc-info" style="margin:10px 0; font-size:13px; font-weight:700;"></div>
+        <button class="btn-green" style="width:100%;" onclick="submitSale()">Xaqiiji Iibka</button>
+      </div>
+
+      <div class="card">
+        <div class="row between">
+          <h3 style="margin:0;">Taariikhda Iibka</h3>
+          <input id="sales-search" type="text" placeholder="Raadi alaab ama JML..." oninput="renderSalesList()" style="max-width:220px; padding:7px 10px; font-size:13px;" />
+        </div>
+        <div id="sales-list" style="margin-top:10px;"></div>
+      </div>
+    </section>
+
+    <section id="view-reports" class="hidden">
+      <div class="card no-print">
+        <div class="row between">
+          <h3 style="margin:0;">Warbixinno & Backup</h3>
+          <div class="row">
+            <button class="btn-primary btn-sm" onclick="window.print()">Daabac / PDF</button>
+            <button class="btn-green btn-sm" onclick="exportCSV()">Excel (CSV)</button>
+            <button class="btn-light btn-sm" onclick="exportJSON()">Backup JSON</button>
+          </div>
+        </div>
+        <div class="row" style="margin-top:10px;">
+          <select id="rep-period" onchange="renderReports()" style="flex:1;">
+            <option value="today">Maanta</option>
+            <option value="week">Toddobaadkan</option>
+            <option value="month">Bishan</option>
+            <option value="all">Dhammaan (Guud)</option>
+          </select>
+          <select id="rep-staff" class="hidden" onchange="renderReports()" style="flex:1;"></select>
+        </div>
+      </div>
+      <div id="rep-content"></div>
+    </section>
+
+    <section id="view-users" class="hidden">
+      <div class="card">
+        <div class="row between">
+          <h3 style="margin:0;">Casuum / Diiwaangeli Gmail</h3>
+          <button class="btn-green btn-sm" onclick="copyStaffLink()">Koobiyeey Link-ga Shaqaalaha</button>
+        </div>
+        <div class="grid" style="margin-top:8px;">
+          <div><label>Gmail dhab ah</label><input id="inv-email" type="email" placeholder="shaqaale@gmail.com" /></div>
+          <div><label>Magaca Buuxa</label><input id="inv-fname" type="text" placeholder="Magaca" /></div>
+          <div>
+            <label>Booska (Slot)</label>
+            <select id="inv-slot">
+              <option value="Shaqaale 1">Shaqaale 1</option>
+              <option value="Shaqaale 2">Shaqaale 2</option>
+              <option value="Admin">Admin</option>
+            </select>
+          </div>
+          <div>
+            <label>Rukhsadda</label>
+            <select id="inv-role">
+              <option value="staff">Shaqaale</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+        </div>
+        <div class="row" style="margin-top:10px; font-size:13px;">
+          <label><input type="checkbox" id="inv-p-sell" checked style="width:auto;" /> Iib Samayn</label>
+          <label><input type="checkbox" id="inv-p-inv" checked style="width:auto;" /> Maamulka Alaabta</label>
+          <label><input type="checkbox" id="inv-p-edit" checked style="width:auto;" /> Beddel/Celin Iibkiisa</label>
+          <label><input type="checkbox" id="inv-p-other" style="width:auto;" /> Arki karaa shaqaalaha kale</label>
+        </div>
+        <button class="btn-primary" style="margin-top:10px;" onclick="inviteUser()">Kaydi Casuumaadda Gmail</button>
+      </div>
+      <div class="card">
+        <h3 style="margin:0 0 10px;">Casuumaadaha & Akoonnada</h3>
+        <div id="users-list"></div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="nav-bar no-print">
+    <button class="nav-btn active" data-tab="dash" onclick="switchTab('dash')"><span>📊</span><span>Dashboard</span></button>
+    <button class="nav-btn" data-tab="inv" onclick="switchTab('inv')"><span>📦</span><span>Alaabta</span></button>
+    <button class="nav-btn" data-tab="sales" onclick="switchTab('sales')"><span>🛒</span><span>Iibka</span></button>
+    <button class="nav-btn" data-tab="reports" onclick="switchTab('reports')"><span>📄</span><span>Warbixin</span></button>
+    <button id="nav-users" class="nav-btn hidden" data-tab="users" onclick="switchTab('users')"><span>👥</span><span>Shaqaalaha</span></button>
+  </nav>
+</div>
+
+<div id="modal-batch" class="modal-bg hidden">
+  <div class="modal">
+    <div class="row between"><h3 id="mb-title" style="margin:0;">Ku Dar Alaab</h3><button class="btn-light btn-sm" onclick="closeModal('modal-batch')">X</button></div>
+    <input type="hidden" id="mb-id" />
+    <input type="hidden" id="mb-old-photo" />
+    <div id="mb-owner-wrap" class="hidden">
+      <label>Qofka Leh Alaabtan</label>
+      <select id="mb-owner"></select>
+    </div>
+    <label>Magaca Alaabta (Isku magac & qiime iibsi = hal koox)</label>
+    <input id="mb-name" type="text" placeholder="Tusaale: Bariis Basmati 25kg" />
+    <div class="grid">
+      <div><label>Koodhka JML</label><input id="mb-jml" type="text" placeholder="JML-001" /></div>
+      <div><label>Taariikhda</label><input id="mb-date" type="date" /></div>
+    </div>
+    <div class="grid">
+      <div><label>Qiimaha Iibsiga (Jumlada)</label><input id="mb-buy" type="number" step="0.01" /></div>
+      <div><label>Qiimaha Iibka</label><input id="mb-sell" type="number" step="0.01" /></div>
+      <div><label>Tirada Kaydka</label><input id="mb-qty" type="number" min="0" /></div>
+    </div>
+    <label>Sawirka Alaabta (Ikhtiyaari)</label>
+    <input id="mb-photo" type="file" accept="image/*" />
+    <div class="row" style="margin-top:14px;">
+      <button class="btn-primary" style="flex:1;" onclick="saveBatch()">Kaydi Alaabta</button>
+      <button class="btn-light" onclick="closeModal('modal-batch')">Jooji</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal-edit-sale" class="modal-bg hidden">
+  <div class="modal">
+    <div class="row between"><h3 style="margin:0;">Wax Ka Beddel Iibka</h3><button class="btn-light btn-sm" onclick="closeModal('modal-edit-sale')">X</button></div>
+    <input type="hidden" id="es-id" />
+    <p id="es-info" style="font-size:13px; color:#475569;"></p>
+    <label>Tirada Cusub</label><input id="es-qty" type="number" min="1" />
+    <label>Qiimaha Halkii Xabbo</label><input id="es-price" type="number" step="0.01" />
+    <label>Lacagta La Bixiyey</label><input id="es-paid" type="number" step="0.01" />
+    <div class="row" style="margin-top:14px;">
+      <button class="btn-amber" style="flex:1;" onclick="saveEditSale()">Cusbooneysii Iibka</button>
+      <button class="btn-light" onclick="closeModal('modal-edit-sale')">Jooji</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
