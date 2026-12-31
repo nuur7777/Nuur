@@ -105,7 +105,7 @@ async function openAppShell(){
 
 async function refreshData(){
   if(!navigator.onLine){const c=JSON.parse(localStorage.getItem(cKey())||'null');if(c){profiles=c.profiles;batches=c.batches;sales=c.sales;expenses=c.expenses||[];debts=c.debts||[];debtPayments=c.debtPayments||[];contacts=c.contacts||[];moneyMsgs=c.moneyMsgs||[];}applyOffline();return renderAll();}
-  const[pr,br,sr,dr,dp,ct,mm]=await Promise.all([sb.from('profiles').select('*').order('created_at'),sb.from('inventory_batches').select('*').order('batch_date',{ascending:true}),sb.from('sales').select('*').order('sale_time',{ascending:false}).limit(1000),sb.from('debts').select('*').order('created_at',{ascending:false}).limit(1000),sb.from('debt_payments').select('*').order('paid_at',{ascending:false}).limit(1000),sb.from('contacts').select('*').order('full_name'),sb.from('money_messages').select('*').order('created_at',{ascending:false}).limit(500)]);
+  const[pr,br,sr,dr,dp,ct,mm]=await Promise.all([sb.from('profiles').select('*').order('created_at'),sb.from('inventory_batches').select('*').order('batch_date',{ascending:true}).order('created_at',{ascending:true}),sb.from('sales').select('*').order('sale_time',{ascending:false}).limit(1000),sb.from('debts').select('*').order('created_at',{ascending:false}).limit(1000),sb.from('debt_payments').select('*').order('paid_at',{ascending:false}).limit(1000),sb.from('contacts').select('*').order('full_name'),sb.from('money_messages').select('*').order('created_at',{ascending:false}).limit(500)]);
   if(pr.data)profiles=pr.data;if(br.data)batches=br.data;if(sr.data)sales=sr.data;if(dr.data)debts=dr.data;if(dp.data)debtPayments=dp.data;if(ct.data)contacts=ct.data;if(mm.data)moneyMsgs=mm.data;
   if(profile.role==='admin'){
     const[ir,ar,st,ex]=await Promise.all([sb.from('user_invites').select('*').order('created_at',{ascending:false}),sb.from('audit_logs').select('*').order('created_at',{ascending:false}).limit(100),sb.rpc('get_storage_usage_rpc'),sb.from('expenses').select('*').order('expense_date',{ascending:false}).order('created_at',{ascending:false}).limit(1000)]);
@@ -134,7 +134,7 @@ function getGroups(list=batches){
     if(!m[k])m[k]={key:k,owner_id:b.owner_id,name:b.name.trim(),purchase_price:Number(b.purchase_price),selling_price:Number(b.selling_price),totalQty:0,totalCost:0,photos:[],batches:[]};
     m[k].totalQty+=rq;m[k].totalCost+=rq*Number(b.purchase_price);m[k].selling_price=Number(b.selling_price);
     parseP(b.photo_url).forEach(u=>{if(!m[k].photos.includes(u))m[k].photos.push(u);});m[k].batches.push(b);
-  });return Object.values(m);
+  });return Object.values(m).map(g=>{g.batches.sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));return g;});
 }
 const calcStock=l=>l.reduce((a,b)=>({qty:a.qty+Number(b.remaining_qty||0),cost:a.cost+Number(b.remaining_qty||0)*Number(b.purchase_price||0)}),{qty:0,cost:0});
 const ownerName=id=>{const p=profiles.find(x=>x.id===id);return p?`${p.full_name} (${p.role==='admin'?'Admin':p.staff_slot})`:'Milkiile';};
@@ -190,7 +190,8 @@ function renderInventory(){
   const q=(document.getElementById('inv-search').value||'').trim().toLowerCase(),sort=document.getElementById('inv-sort').value,ow=document.getElementById('inv-owner-filter').value||'all',canM=profile.role==='admin'||profile.can_manage_inventory;
   const f=batches.filter(b=>(profile.role==='admin'||profile.can_view_other_staff||b.owner_id===currentUser.id)&&(ow==='all'||b.owner_id===ow)&&(!q||b.name.toLowerCase().includes(q)||b.jml_code.toLowerCase().includes(q)||String(b.purchase_price).includes(q)||String(b.selling_price).includes(q)||(b.supplier_name||'').toLowerCase().includes(q)||(b.supplier_phone||'').includes(q)));
   const gs=getGroups(f);
-  if(sort==='az')gs.sort((a,b)=>a.name.localeCompare(b.name,'so'));else if(sort==='low')gs.sort((a,b)=>a.totalQty-b.totalQty);else gs.sort((a,b)=>new Date(b.batches[0].created_at)-new Date(a.batches[0].created_at));
+  const minT=g=>Math.min(...g.batches.map(b=>new Date(b.created_at||0).getTime())),maxT=g=>Math.max(...g.batches.map(b=>new Date(b.created_at||0).getTime()));
+  if(sort==='old')gs.sort((a,b)=>minT(a)-minT(b));else if(sort==='new')gs.sort((a,b)=>maxT(b)-maxT(a));else if(sort==='az')gs.sort((a,b)=>a.name.localeCompare(b.name,'so'));else if(sort==='low')gs.sort((a,b)=>a.totalQty-b.totalQty);
   const stk=calcStock(f),el=document.getElementById('inv-list');
   const sumH=`<div class="card" style="background:#f8fafc;"><div style="font-size:13px;font-weight:800;margin-bottom:8px;">${q?'🔍 Natiijada Raadinta: '+gs.length+' nooc':'Alaabta Kuu Taal (Tiro Ahaan & Rasamaal Ahaan)'}</div><div class="grid"><div class="kpi" style="background:#fff;"><div class="lbl">Wadarta Alaabta</div><div class="val">${stk.qty} xabbo</div><div class="lbl">${gs.length} nooc</div></div><div class="kpi" style="background:#fff;"><div class="lbl">Rasamaal Ahaan</div><div class="val" style="color:#1d4ed8;">${fmtP(stk.cost)}</div></div></div></div>`;
   if(!gs.length){el.innerHTML=sumH+'<div class="card" style="color:#64748b;">Alaab lama helin.</div>';return;}
@@ -324,7 +325,7 @@ async function checkoutCart(){
   if(cname)await autoSaveContact('customer',cname,cphone,oid0);
   salePhotos=[];renderPrev('sale-photo-previews',salePhotos,'removeSalePhoto');
   ['sale-cust-name','sale-cust-phone'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
-  showAlert(`✅ ${done} shay si guul leh baa mar qura loo wada xareeyey!`,'ok');await refreshData();
+  showAlert(`✅ ${done} shay si guul leh baa loo wada xareeyey!`,'ok');await refreshData();
 }
 async function submitSale(){
   const g=getGroups(batches).find(x=>x.key===document.getElementById('sale-group-sel').value);if(!g)return alert('Dooro alaab.');
@@ -675,6 +676,8 @@ if(!window.__NUUR_BOOTED__){
   }
   const invS=document.getElementById('inv-search');
   if(invS&&!document.getElementById('inv-search-clr')){invS.placeholder='🔍 Raadi alaab, JML, ama ganacsade...';invS.style.border='2px solid #93c5fd';const clr=document.createElement('button');clr.id='inv-search-clr';clr.type='button';clr.className='btn-light btn-sm';clr.textContent='×';clr.onclick=()=>{invS.value='';renderInventory();};invS.parentNode.insertBefore(clr,invS.nextSibling);}
+  const invSort=document.getElementById('inv-sort');
+  if(invSort&&!invSort.querySelector('option[value="old"]')){const o=document.createElement('option');o.value='old';o.textContent='Sidii loo kala hor xareeyay';invSort.insertBefore(o,invSort.firstChild);const sv=localStorage.getItem('nuur_inv_sort');invSort.value=['old','new','az','low'].includes(sv)?sv:'old';invSort.onchange=()=>{localStorage.setItem('nuur_inv_sort',invSort.value);renderInventory();};}
   const sgs=document.getElementById('sale-group-sel');
   if(sgs&&!document.getElementById('sale-search')){const sw=document.createElement('div');sw.innerHTML=`<label>🔍 Raadi Alaabta Aad Iibinayso</label><div class="row" style="gap:6px;"><input id="sale-search" type="text" placeholder="🔍 Qor magaca alaabta ama JML..." oninput="populateSaleGroups()" style="flex:1;border:2px solid #93c5fd;" /><button type="button" class="btn-light btn-sm" onclick="document.getElementById('sale-search').value='';populateSaleGroups();">×</button></div>`;sgs.parentNode.insertBefore(sw,sgs.previousElementSibling);}
   const be=document.getElementById('mb-buy');
