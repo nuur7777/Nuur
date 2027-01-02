@@ -1,5 +1,5 @@
 var SUPABASE_URL='https://azgzqkmxghswncytlibx.supabase.co';
-var sb=sb||null,authBound=authBound||false,authMode=authMode||'login',currentUser=currentUser||null,profile=profile||null,storageInfo=storageInfo||null,expFolderFilter=expFolderFilter||'all',debtFilter=debtFilter||'all',contactFilter=contactFilter||'all',msgFilter=msgFilter||'all',custSort=custSort||'sales';
+var sb=sb||null,authBound=authBound||false,authMode=authMode||'login',currentUser=currentUser||null,profile=profile||null,storageInfo=storageInfo||null,expFolderFilter=expFolderFilter||'all',debtFilter=debtFilter||'all',contactFilter=contactFilter||'all',msgFilter=msgFilter||'all',custSort=custSort||'sales',activeSaleMsgId=activeSaleMsgId||null;
 var profiles=profiles||[],invites=invites||[],batches=batches||[],sales=sales||[],auditLogs=auditLogs||[],expenses=expenses||[],debts=debts||[],debtPayments=debtPayments||[],contacts=contacts||[],moneyMsgs=moneyMsgs||[],mbPhotos=mbPhotos||[],salePhotos=salePhotos||[],cart=cart||[],dCart=dCart||[];
 var currency=localStorage.getItem('nuur_curr')||'$',hideProfit=localStorage.getItem('nuur_hide_p')==='1',unlockedNow=false,bioBusy=false,pickingFile=false;
 var NUUR_FOLDERS=['Nuur','Reerka','Qaaran','Cashuurta','Sadaqo','Wll','Ayuuto','Kiro','Meel la dhisayo','Shaqaale'];
@@ -153,7 +153,7 @@ function populateFilters(){
 }
 
 function switchTab(t){['dash','inv','sales','debts','msgs','contacts','customers','nuur','reports','users'].forEach(x=>{const el=document.getElementById('view-'+x);if(el)el.classList.toggle('hidden',x!==t);});document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));renderAll();}
-function renderAll(){if(!unlockedNow)return;renderDashboard();renderInventory();populateSaleGroups();renderCart();renderSalesList();populateDebtGroups();renderDebtCart();renderDebts();renderMoneyMsgs();populateContactLists();renderContacts();renderCustomers();renderReports();if(profile&&profile.role==='admin'){renderNuur();renderUsers();}updateEyeBtn();}
+function renderAll(){if(!unlockedNow)return;renderDashboard();renderInventory();populateSaleGroups();renderPendingSaleMsgs();renderCart();renderSalesList();populateDebtGroups();renderDebtCart();renderDebts();renderMoneyMsgs();populateContactLists();renderContacts();renderCustomers();renderReports();if(profile&&profile.role==='admin'){renderNuur();renderUsers();}updateEyeBtn();}
 
 function inPeriod(ds,p,fId,tId){
   const d=new Date(ds),n=new Date(),st=new Date(n.getFullYear(),n.getMonth(),n.getDate());
@@ -261,6 +261,31 @@ async function deleteBatch(id){
   showAlert('JML-ka waa la tirtiray.','ok');await refreshData();
 }
 
+function renderPendingSaleMsgs(){
+  const box=document.getElementById('sale-pending-msgs'),actEl=document.getElementById('sale-active-msg');
+  if(!box)return;
+  const pending=moneyMsgs.filter(m=>!m.is_recorded&&(profile.role==='admin'||profile.can_view_other_staff||m.owner_id===currentUser.id));
+  if(!pending.length){box.classList.add('hidden');box.innerHTML='';}
+  else{
+    box.classList.remove('hidden');
+    box.innerHTML=`<div class="row between" style="margin-bottom:6px;"><b style="color:#991b1b;font-size:14px;">💬 Lacag Aan Wali La Xarayn (${pending.length})</b><button type="button" class="btn-light btn-sm" onclick="switchTab('msgs')">Eeg Dhammaan</button></div>${pending.slice(0,15).map(m=>{const on=activeSaleMsgId===m.id;return `<div class="row between" style="border-top:1px solid #fecaca;padding:7px 4px;font-size:13px;background:${on?'#dcfce7':'transparent'};border-radius:8px;"><div style="flex:1;"><b>👤 ${esc(m.sender_name||'Magac ma jiro')}</b> <b style="color:#059669;">${fmt(m.amount)}</b><div style="font-size:11px;color:#64748b;">${m.sender_phone?esc(m.sender_phone)+' • ':''}${new Date(m.created_at).toLocaleString()}</div></div><button type="button" class="${on?'btn-green':'btn-primary'} btn-sm" onclick="pickSaleMsg('${m.id}')">${on?'✅ La Doortay':'🛒 Xaree Iibka'}</button></div>`;}).join('')}`;
+  }
+  if(actEl){
+    const am=activeSaleMsgId?moneyMsgs.find(x=>x.id===activeSaleMsgId&&!x.is_recorded):null;
+    if(!am){activeSaleMsgId=null;actEl.classList.add('hidden');actEl.innerHTML='';}
+    else{actEl.classList.remove('hidden');actEl.innerHTML=`<div class="alert a-ok row between" style="margin-bottom:8px;"><span>✅ Xaraynta: <b>${esc(am.sender_name||am.sender_phone||'Macmiil')}</b> (${fmt(am.amount)})</span><button type="button" class="btn-light btn-sm" onclick="clearSaleMsg()">×</button></div>`;}
+  }
+}
+function pickSaleMsg(id){
+  const m=moneyMsgs.find(x=>x.id===id);if(!m)return;
+  activeSaleMsgId=m.id;
+  const cn=document.getElementById('sale-cust-name'),cp=document.getElementById('sale-cust-phone'),sp=document.getElementById('sale-paid');
+  if(cn)cn.value=m.sender_name||'';if(cp)cp.value=m.sender_phone||'';if(sp&&m.amount>0)sp.value=Number(m.amount).toFixed(2);
+  renderPendingSaleMsgs();document.getElementById('sale-form-card')?.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function clearSaleMsg(){activeSaleMsgId=null;['sale-cust-name','sale-cust-phone'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});renderPendingSaleMsgs();}
+async function markSaleMsgDone(){if(!activeSaleMsgId||!navigator.onLine)return;const id=activeSaleMsgId;activeSaleMsgId=null;await sb.from('money_messages').update({is_recorded:true,recorded_by:currentUser.id,recorded_at:new Date().toISOString()}).eq('id',id);}
+
 const cartQtyOf=key=>cart.filter(c=>c.key===key).reduce((a,c)=>a+c.qty,0);
 function populateSaleGroups(){
   const so=document.getElementById('sale-owner-sel'),oid=so?so.value:currentUser.id,q=(document.getElementById('sale-search')?.value||'').trim().toLowerCase();
@@ -279,7 +304,8 @@ function onSaleGroupSelect(){
 function calcSalePreview(){
   const g=getGroups(batches).find(x=>x.key===document.getElementById('sale-group-sel').value);if(!g)return;
   const q=parseInt(document.getElementById('sale-qty').value,10)||0,pr=Number(document.getElementById('sale-price').value)||0,tot=q*pr;
-  document.getElementById('sale-paid').value=tot.toFixed(2);
+  const am=activeSaleMsgId?moneyMsgs.find(x=>x.id===activeSaleMsgId&&!x.is_recorded):null;
+  document.getElementById('sale-paid').value=(am&&tot===0&&am.amount>0)?Number(am.amount).toFixed(2):tot.toFixed(2);
   document.getElementById('sale-calc-info').innerHTML=`Wadar: <span style="color:#1d4ed8;">${fmt(tot)}</span> | Faa'iido: <span style="color:#059669;">${fmtP((pr-g.purchase_price)*q)}</span>`;
 }
 function addToCart(){
@@ -322,6 +348,7 @@ async function checkoutCart(){
     if(error){btn.disabled=false;renderCart();await refreshData();return alert(`Khalad (${c.name}): `+error.message);}
     cart.shift();done++;
   }
+  await markSaleMsgDone();
   if(cname)await autoSaveContact('customer',cname,cphone,oid0);
   salePhotos=[];renderPrev('sale-photo-previews',salePhotos,'removeSalePhoto');
   ['sale-cust-name','sale-cust-phone'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
@@ -336,6 +363,7 @@ async function submitSale(){
   const pay={p_owner_id:g.owner_id,p_product_name:g.name,p_purchase_price:g.purchase_price,p_qty:q,p_unit_price:up,p_amount_paid:pd,p_sale_time:new Date().toISOString(),p_offline_id:uid(),p_photo_url,p_customer_name:cname,p_customer_phone:cphone};
   if(!navigator.onLine){const ar=JSON.parse(localStorage.getItem(qKey())||'[]');ar.push(pay);localStorage.setItem(qKey(),JSON.stringify(ar));updateNetUI();applyOffline();renderAll();return showAlert('Offline baa lagu kaydiyey!','warn');}
   const{error}=await sb.rpc('record_sale_rpc',pay);if(error)return alert('Khalad: '+error.message);
+  await markSaleMsgDone();
   if(cname)await autoSaveContact('customer',cname,cphone,g.owner_id);
   salePhotos=[];renderPrev('sale-photo-previews',salePhotos,'removeSalePhoto');
   ['sale-search','sale-cust-name','sale-cust-phone'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
@@ -551,14 +579,16 @@ function renderCustomers(){
 
 function parseSmsInfo(raw){
   const t=(raw||'').trim();
-  const am=t.match(/(?:\$|usd\s*)([0-9]+(?:[.,][0-9]+)?)|([0-9]+(?:[.,][0-9]+)?)\s*(?:\$|usd)/i);
+  const clean=t.replace(/Tix\s*:\s*[0-9]+/ig,'').replace(/Tar\s*:\s*[0-9/: ]+/ig,'');
+  const am=clean.match(/(?:\$|usd\s*)([0-9]+(?:[.,][0-9]+)?)|([0-9]+(?:[.,][0-9]+)?)\s*(?:\$|usd)/i);
   const amount=am?Number((am[1]||am[2]).replace(',','.')):0;
-  const phm=t.match(/(?:252|0)?(?:90|61|63|65|66|68|62|71)[0-9]{6,8}/)||t.match(/0[0-9]{7,10}/);
-  const phone=phm?phm[0]:'';
+  const phm=clean.match(/\((252[0-9]{9})\)/)||clean.match(/(?:\b|[^0-9])((?:252|0)(?:90|61|63|65|66|68|62|71)[0-9]{6,8})(?:\b|[^0-9])/)||clean.match(/\b(0[0-9]{7,10})\b/);
+  let phone=phm?(phm[1]||phm[0]):'';
+  if(/^252[0-9]{9}$/.test(phone))phone='0'+phone.slice(3);
   let name='';
-  const nm1=t.match(/(?:ka\s+heshay|from)\s+([^(\n,0-9]+)/i);
+  const nm1=clean.match(/(?:ka\s+heshay|from)\s+([^(\n,0-9]+)/i);
   if(nm1)name=nm1[1].trim();
-  if(!name){const pm=t.match(/\(([A-Za-z\s]{3,})\)/);if(pm)name=pm[1].trim();}
+  if(!name){const pm=clean.match(/\(([A-Za-z\s]{3,})\)/);if(pm)name=pm[1].trim();}
   if(!name&&phone)name=lookupNameByPhone(phone);
   return{name,phone,amount};
 }
@@ -596,10 +626,12 @@ async function toggleMoneyMsg(id,val){
 async function deleteMoneyMsg(id){if(!confirm('Ma tirtirtaa fariintan?'))return;const{error}=await sb.from('money_messages').delete().eq('id',id);if(error)return alert(error.message);await refreshData();}
 function sendMsgToSale(id){
   const m=moneyMsgs.find(x=>x.id===id);if(!m)return;
+  activeSaleMsgId=m.is_recorded?null:m.id;
   switchTab('sales');
   const cn=document.getElementById('sale-cust-name'),cp=document.getElementById('sale-cust-phone'),sp=document.getElementById('sale-paid');
   if(cn)cn.value=m.sender_name||'';if(cp)cp.value=m.sender_phone||'';if(sp&&m.amount>0)sp.value=Number(m.amount).toFixed(2);
-  showAlert('Macmiilka & lacagta waxaa loo diray Iibka! Markaad iibiso ku noqo Fariimo oo saar ✅.','ok');
+  renderPendingSaleMsgs();
+  showAlert('Macmiilka & lacagta waxaa loo diray Iibka! Markaad iibiso si otomaatig ah buu u saarayaa ✅.','ok');
 }
 function sendMsgToDebt(id){
   const m=moneyMsgs.find(x=>x.id===id);if(!m)return;
@@ -722,6 +754,8 @@ if(!window.__NUUR_BOOTED__){
   if(mp&&!document.getElementById('mb-photo-previews')){mp.multiple=true;const p=document.createElement('div');p.id='mb-photo-previews';p.className='row';p.style.marginTop='8px';mp.parentNode.insertBefore(p,mp.nextSibling);mp.onclick=()=>{pickingFile=true;};mp.onchange=()=>pickPhotos(mp,mbPhotos,'mb-photo-previews','removeMbPhoto');}
   const sc=document.getElementById('sale-form-card');
   if(sc&&!document.getElementById('cart-box')){
+    const pm=document.createElement('div');pm.id='sale-pending-msgs';pm.className='card hidden';pm.style.cssText='border:2px solid #dc2626;background:#fef2f2;';sc.parentNode.insertBefore(pm,sc);
+    const am=document.createElement('div');am.id='sale-active-msg';am.className='hidden';const h3=sc.querySelector('h3');if(h3)h3.parentNode.insertBefore(am,h3.nextSibling);
     const btn=sc.querySelector('button.btn-green');
     const cd=document.createElement('div');cd.className='grid';cd.style.marginBottom='6px';cd.innerHTML=`<div><label>Magaca Macmiilka (Ikhtiyaari)</label><input id="sale-cust-name" list="cust-list" type="text" placeholder="Qofka laga iibinayo" oninput="autoFillPhone('sale-cust-name','sale-cust-phone','customer')" /><datalist id="cust-list"></datalist></div><div><label>Lambarka Macmiilka</label><input id="sale-cust-phone" type="tel" placeholder="090..." /></div>`;
     sc.insertBefore(cd,btn);
